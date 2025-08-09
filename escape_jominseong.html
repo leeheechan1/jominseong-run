@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>도망쳐! 조민성</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#11162a; --accent:#6cf; --accent2:#f36; --good:#9f9; --bad:#f99; --ink:#eef2ff;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 70% 10%, #131a33, var(--bg));font-family:ui-sans-serif,system-ui,Segoe UI,Apple SD Gothic Neo,Malgun Gothic,Apple Color Emoji,Segoe UI Emoji}
+    #wrap{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto}
+    header,footer{padding:8px 12px;color:var(--ink);opacity:.85;display:flex;align-items:center;gap:8px}
+    header{justify-content:space-between}
+    .brand{display:flex;align-items:center;gap:8px}
+    .logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#aef);box-shadow:0 0 12px #5ad6ff55 inset}
+    .btn{background:var(--panel);color:var(--ink);border:1px solid #2d355b;padding:8px 12px;border-radius:12px;cursor:pointer;transition:transform .08s ease,box-shadow .2s}
+    .btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px #0006}
+    .btn:active{transform:translateY(0)}
+    .ghost{background:transparent;border-color:#445}
+    .accent{background:linear-gradient(180deg,#6cf,#39c);border:none;color:#001b2d}
+    #hud{position:fixed;left:12px;top:60px;display:flex;flex-direction:column;gap:8px;color:var(--ink);font-weight:700;text-shadow:0 1px 2px #000}
+    #hud .chip{background:#0e1533aa;border:1px solid #2d355b;padding:6px 10px;border-radius:999px;display:flex;align-items:center;gap:8px}
+    #canvas{position:relative;width:100%;height:100%;touch-action:none}
+    #overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+    .panel{pointer-events:auto;background:rgba(7,10,24,.86);backdrop-filter:blur(6px);border:1px solid #2d355b;border-radius:16px;padding:18px;box-shadow:0 20px 60px #0008;max-width:520px;color:var(--ink)}
+    .panel h1{margin:0 0 8px;font-size:28px}
+    .panel p{margin:6px 0 0;opacity:.9;line-height:1.5}
+    .panel .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .kbd{border:1px solid #3b456b;border-bottom-width:3px;border-radius:8px;padding:3px 8px;font-weight:700;background:#0e1533}
+    .center{text-align:center}
+    .small{font-size:12px;opacity:.8}
+    .hidden{display:none}
+
+    /* Virtual controls for mobile */
+    #stick{position:fixed;left:16px;bottom:26px;width:120px;height:120px;border-radius:50%;background:#0e153399;border:1px solid #2d355b;touch-action:none}
+    #stick .nub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#6cf,#178);border:1px solid #2d355b}
+    #dashBtn{position:fixed;right:20px;bottom:40px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#f69,#923);border:1px solid #2d355b;color:#001b2d;font-weight:900;display:grid;place-items:center;touch-action:none}
+    #dashBtn span{filter:drop-shadow(0 2px 6px #0008)}
+
+    /* Accessibility */
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <header>
+      <div class="brand"><div class="logo" aria-hidden="true"></div><strong>도망쳐! 조민성</strong></div>
+      <div class="row">
+        <button class="btn ghost" id="pauseBtn" aria-pressed="false">일시정지</button>
+        <button class="btn accent" id="startBtn">게임 시작</button>
+      </div>
+    </header>
+
+    <main style="position:relative">
+      <canvas id="canvas" aria-label="게임 캔버스" role="img"></canvas>
+      <div id="overlay">
+        <div class="panel" id="startPanel">
+          <h1>괴물 <span style="color:var(--accent2)">조민성</span>에게서 도망쳐!</h1>
+          <p>살아남는 시간과 보석을 모아 점수를 올리세요. 시간이 지날수록 <b>속도</b>와 <b>난이도</b>가 증가합니다.</p>
+          <div class="row center">
+            <div class="kbd">WASD</div>
+            <div class="kbd">←↑→↓</div>
+            <div class="kbd">스페이스: 대시</div>
+          </div>
+          <div class="row center small">모바일: 왼쪽 가상 조이스틱 / 오른쪽 대시 버튼</div>
+          <div class="row center">
+            <button class="btn accent" id="startBtn2">시작하기</button>
+            <button class="btn" id="howBtn">규칙 보기</button>
+          </div>
+        </div>
+        <div class="panel hidden" id="howPanel">
+          <h1>규칙</h1>
+          <ul>
+            <li>플레이어는 <b>둥근 오라</b>로 표시됩니다. 적은 붉은 <b>조민성</b> 구체입니다.</li>
+            <li>시간이 지날수록 적 속도가 증가합니다.</li>
+            <li>초당 +1점. 초록 보석을 먹으면 +25점과 잠깐의 가속!</li>
+            <li>대시(스페이스/버튼)는 2초 쿨타임. 대시 중에는 짧게 무적.</li>
+          </ul>
+          <div class="row"><button class="btn" id="backBtn">뒤로</button></div>
+        </div>
+        <div class="panel hidden" id="gameOverPanel">
+          <h1>게임 오버 😵</h1>
+          <p class="center">점수 <b id="finalScore">0</b> · 최고기록 <b id="bestScore">0</b></p>
+          <div class="row center">
+            <button class="btn accent" id="restartBtn">다시하기</button>
+            <button class="btn ghost" id="shareBtn">공유</button>
+          </div>
+        </div>
+      </div>
+      <div id="hud">
+        <div class="chip">점수: <span id="score">0</span></div>
+        <div class="chip">최고: <span id="hi">0</span></div>
+        <div class="chip">대시: <span id="cool">준비</span></div>
+      </div>
+      
+      <div id="stick" aria-label="이동 조이스틱" role="application">
+        <div class="nub"></div>
+      </div>
+      <button id="dashBtn" class="btn" aria-label="대시"><span>대시</span></button>
+    </main>
+
+    <footer>
+      <small class="small">© 2025 당신의 게임. Esc: 일시정지 / M: 음소거</small>
+    </footer>
+  </div>
+
+  <audio id="sfx-collect" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAZGF0YUQAAAAA" type="audio/wav">
+  </audio>
+  <audio id="sfx-dash" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAZGF0YUQAAAAA" type="audio/wav">
+  </audio>
+  <audio id="sfx-hit" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAZGF0YUQAAAAA" type="audio/wav">
+  </audio>
+
+  <script>
+  // ========= Utility =========
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const rnd=(min,max)=>Math.random()*(max-min)+min;
+
+  // ========= Canvas & DPI =========
+  const canvas=document.getElementById('canvas');
+  const ctx=canvas.getContext('2d');
+  const DPR=window.devicePixelRatio||1;
+  function resize(){
+    const {clientWidth:w,clientHeight:h}=canvas.parentElement;
+    canvas.width=w*DPR; canvas.height=h*DPR; canvas.style.width=w+'px'; canvas.style.height=h+'px';
+  }
+  addEventListener('resize',resize,{passive:true}); resize();
+
+  // ========= Game State =========
+  const state={
+    running:false, paused:false, time:0, last:0, score:0, hi:+localStorage.getItem('ms_hiscore')||0,
+    player:{x:300,y:300,r:14*DPR,spd:220, vx:0,vy:0, dash:0, dashCD:0, inv:0},
+    enemy:{x:100,y:100,r:18*DPR,spd:140, heat:0},
+    gem:null,
+    input:{up:false,down:false,left:false,right:false, dash:false, mx:0,my:0},
+    sound:true
+  };
+  document.getElementById('hi').textContent=state.hi;
+
+  function reset(){
+    const w=canvas.width, h=canvas.height;
+    state.time=0; state.score=0; state.running=true; state.paused=false;
+    state.player.x=w*0.5; state.player.y=h*0.6; state.player.vx=state.player.vy=0; state.player.dash=0; state.player.dashCD=0; state.player.inv=0;
+    state.enemy.x=rnd(40*DPR,w-40*DPR); state.enemy.y=rnd(40*DPR,h-40*DPR); state.enemy.spd=140; state.enemy.heat=0;
+    spawnGem();
+    hidePanels();
+  }
+
+  function spawnGem(){
+    const margin=40*DPR;
+    state.gem={x:rnd(margin,canvas.width-margin), y:rnd(margin,canvas.height-margin), r:9*DPR, t:0};
+  }
+
+  // ========= Input: Keyboard =========
+  const keys={
+    ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+    w:'up', a:'left', s:'down', d:'right'
+  };
+  addEventListener('keydown',e=>{
+    if(keys[e.key]){ state.input[keys[e.key]]=true; }
+    if(e.code==='Space'){ state.input.dash=true; e.preventDefault(); }
+    if(e.key==='Escape'){ togglePause(); }
+    if(e.key==='m'||e.key==='M'){ state.sound=!state.sound; }
+  });
+  addEventListener('keyup',e=>{ if(keys[e.key]) state.input[keys[e.key]]=false; });
+
+  // ========= Virtual Joystick =========
+  const stick=document.getElementById('stick');
+  const nub=stick.querySelector('.nub');
+  let stickId=null, stickVec={x:0,y:0};
+  function stickUpdate(clientX,clientY){
+    const rect=stick.getBoundingClientRect();
+    const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+    const dx=clientX-cx, dy=clientY-cy; const radius=rect.width*0.44;
+    const mag=Math.hypot(dx,dy); const lim=Math.min(radius,mag);
+    const nx=dx/(mag||1), ny=dy/(mag||1);
+    nub.style.transform=`translate(${nx*lim+0}px, ${ny*lim+0}px) translate(-50%,-50%)`;
+    stickVec.x=nx*(mag>20?1:0); stickVec.y=ny*(mag>20?1:0);
+  }
+  function stickCenter(){ nub.style.transform='translate(-50%,-50%)'; stickVec.x=stickVec.y=0; }
+  stick.addEventListener('pointerdown',e=>{ stickId=e.pointerId; stick.setPointerCapture(stickId); stickUpdate(e.clientX,e.clientY); });
+  stick.addEventListener('pointermove',e=>{ if(e.pointerId===stickId) stickUpdate(e.clientX,e.clientY); });
+  stick.addEventListener('pointerup',e=>{ if(e.pointerId===stickId){ stick.releasePointerCapture(stickId); stickId=null; stickCenter(); } });
+
+  // Dash button
+  const dashBtn=document.getElementById('dashBtn');
+  dashBtn.addEventListener('pointerdown',()=>{ state.input.dash=true; });
+
+  // ========= Panels & Buttons =========
+  const startBtn=document.getElementById('startBtn');
+  const startBtn2=document.getElementById('startBtn2');
+  const pauseBtn=document.getElementById('pauseBtn');
+  const restartBtn=document.getElementById('restartBtn');
+  const shareBtn=document.getElementById('shareBtn');
+  const coolEl=document.getElementById('cool');
+  startBtn.onclick=startBtn2.onclick=()=>{ reset(); };
+  restartBtn.onclick=()=>{ reset(); };
+  pauseBtn.onclick=()=>togglePause();
+  shareBtn.onclick=()=>{
+    const text=`내 점수 ${state.hi}점! 너도 도망쳐봐 👉 도망쳐! 조민성`;
+    if(navigator.share){ navigator.share({title:'도망쳐! 조민성', text}); }
+    else{ navigator.clipboard.writeText(text); alert('복사됨! 친구에게 붙여넣기 하세요.'); }
+  };
+  document.getElementById('howBtn').onclick=()=>{ showPanel('howPanel'); };
+  document.getElementById('backBtn').onclick=()=>{ showPanel('startPanel'); };
+
+  function hidePanels(){ document.getElementById('startPanel').classList.add('hidden'); document.getElementById('howPanel').classList.add('hidden'); document.getElementById('gameOverPanel').classList.add('hidden'); }
+  function showPanel(id){ hidePanels(); document.getElementById(id).classList.remove('hidden'); }
+
+  function togglePause(){
+    if(!state.running) return;
+    state.paused=!state.paused;
+    pauseBtn.setAttribute('aria-pressed', state.paused?'true':'false');
+  }
+
+  // ========= Audio (tiny placeholder blips) =========
+  const sfx={ collect:document.getElementById('sfx-collect'), dash:document.getElementById('sfx-dash'), hit:document.getElementById('sfx-hit') };
+  function play(name){ try{ if(state.sound){ const a=sfx[name]; a.currentTime=0; a.play(); } }catch(e){} }
+
+  // ========= Game Loop =========
+  function step(ts){
+    if(!state.last) state.last=ts; const dt=Math.min(0.033,(ts-state.last)/1000); state.last=ts;
+    if(state.running && !state.paused){ update(dt); draw(); }
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+
+  function update(dt){
+    state.time+=dt; state.score+=dt*1; // 1pt per sec
+    // difficulty scale
+    state.enemy.spd=140 + Math.min(220, state.time*8);
+
+    // input vector
+    const inpX=(state.input.right?1:0)-(state.input.left?1:0) + stickVec.x;
+    const inpY=(state.input.down?1:0)-(state.input.up?1:0) + stickVec.y;
+    let mvx=inpX, mvy=inpY; const mag=Math.hypot(mvx,mvy)||1; mvx/=mag; mvy/=mag;
+
+    // dash & cooldown
+    const p=state.player;
+    if(p.dash>0){ p.dash-=dt; }
+    if(p.dashCD>0){ p.dashCD-=dt; if(p.dashCD<=0) coolEl.textContent='준비'; else coolEl.textContent=p.dashCD.toFixed(1)+'s'; }
+    if(p.inv>0){ p.inv-=dt; }
+
+    if(state.input.dash && p.dashCD<=0){
+      p.dash=0.22; p.dashCD=2.0; p.inv=0.25; play('dash'); state.input.dash=false;
+    } else { state.input.dash=false; }
+
+    const speed=p.spd*(p.dash>0?2.9:1);
+    p.vx=lerp(p.vx, mvx*speed, 0.22);
+    p.vy=lerp(p.vy, mvy*speed, 0.22);
+    p.x+=p.vx*dt*DPR; p.y+=p.vy*dt*DPR;
+
+    // walls
+    const w=canvas.width, h=canvas.height; const mr=p.r+6*DPR;
+    p.x=clamp(p.x, mr, w-mr); p.y=clamp(p.y, mr, h-mr);
+
+    // enemy seek with a little prediction/noise
+    const e=state.enemy; const toP={x:p.x-e.x,y:p.y-e.y};
+    const d=Math.hypot(toP.x,toP.y)||1; const nx=toP.x/d, ny=toP.y/d;
+    const lead=clamp(d/300,0,0.9); const tx=p.x+p.vx*lead; const ty=p.y+p.vy*lead;
+    const n2x=tx-e.x, n2y=ty-e.y; const d2=Math.hypot(n2x,n2y)||1;
+    e.x+= (n2x/d2)*e.spd*dt*DPR; e.y+= (n2y/d2)*e.spd*dt*DPR;
+
+    // gem
+    if(state.gem){ state.gem.t+=dt; if(dist(p,state.gem)<(p.r+state.gem.r)){
+      state.score+=25; play('collect'); spawnGem(); p.dashCD=Math.max(0,p.dashCD-0.6); // little cooldown refund
+    }}
+
+    // collision
+    if(dist(p,e) < (p.r+e.r) && p.inv<=0){
+      gameOver();
+    }
+
+    // HUD
+    document.getElementById('score').textContent=Math.floor(state.score);
+  }
+
+  function gameOver(){
+    state.running=false; state.paused=false; showPanel('gameOverPanel');
+    const sc=Math.floor(state.score);
+    document.getElementById('finalScore').textContent=sc;
+    state.hi=Math.max(state.hi, sc); localStorage.setItem('ms_hiscore', state.hi);
+    document.getElementById('bestScore').textContent=state.hi;
+  }
+
+  function draw(){
+    const w=canvas.width, h=canvas.height;
+    ctx.clearRect(0,0,w,h);
+
+    // arena grid
+    ctx.save();
+    ctx.globalAlpha=.25; ctx.lineWidth=1*DPR; ctx.strokeStyle='#21345a';
+    const step=40*DPR; for(let x=0;x<w;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    for(let y=0;y<h;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    ctx.restore();
+
+    // gem
+    if(state.gem){ const g=state.gem; const pulse=(Math.sin(g.t*6)+1)*0.5; const rr=g.r*(0.9+0.2*pulse);
+      const grad=ctx.createRadialGradient(g.x,g.y,rr*0.2,g.x,g.y,rr);
+      grad.addColorStop(0,'#bfffd0'); grad.addColorStop(1,'#1d6');
+      ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(g.x,g.y,rr,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='#8f8'; ctx.globalAlpha=.8; ctx.lineWidth=2*DPR; ctx.stroke(); ctx.globalAlpha=1;
+    }
+
+    // enemy (Jo Minseong)
+    const e=state.enemy;
+    const gradE=ctx.createRadialGradient(e.x-e.r*0.3,e.y-e.r*0.3,2*DPR,e.x,e.y,e.r);
+    gradE.addColorStop(0,'#ffd0d0'); gradE.addColorStop(1,'#b21');
+    ctx.fillStyle=gradE; ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2); ctx.fill();
+    // eye
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(e.x+e.r*0.18,e.y-e.r*0.18,3.5*DPR,0,Math.PI*2); ctx.fill();
+
+    // player aura
+    const p=state.player;
+    const gradP=ctx.createRadialGradient(p.x-p.r*0.3,p.y-p.r*0.3,2*DPR,p.x,p.y,p.r*1.2);
+    gradP.addColorStop(0,'#dff2ff'); gradP.addColorStop(1,'#1a6');
+    ctx.fillStyle=gradP; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    if(p.inv>0){ ctx.strokeStyle='#6cf'; ctx.lineWidth=3*DPR; ctx.globalAlpha=0.5+0.4*Math.sin(state.time*20); ctx.beginPath(); ctx.arc(p.x,p.y,p.r+4*DPR,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha=1; }
+
+    // trail for player
+    ctx.globalAlpha=.12; ctx.fillStyle='#9ff'; ctx.beginPath(); ctx.arc(p.x-p.vx*0.06,p.y-p.vy*0.06,p.r*1.2,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+  }
+
+  // start screen by default
+  showPanel('startPanel');
+  </script>
+</body>
+</html>
